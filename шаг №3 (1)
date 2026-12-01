@@ -1,0 +1,252 @@
+{
+  "cells": [
+    {
+      "cell_type": "markdown",
+      "metadata": {
+        "id": "view-in-github",
+        "colab_type": "text"
+      },
+      "source": [
+        "<a href=\"https://colab.research.google.com/github/hahathon00/ml_project_po24-2_team1/blob/main/%D1%88%D0%B0%D0%B3%20%E2%84%963%20(1)\" target=\"_parent\"><img src=\"https://colab.research.google.com/assets/colab-badge.svg\" alt=\"Open In Colab\"/></a>"
+      ]
+    },
+    {
+      "cell_type": "markdown",
+      "id": "8fa5c357",
+      "metadata": {
+        "id": "8fa5c357"
+      },
+      "source": [
+        "# 03 — Построение моделей и подбор гиперпараметров\n",
+        "\n",
+        "**Проект:** прогнозирование инфляции в Казахстане по макроэкономическим показателям\n",
+        "**Раздел выполнила:** Руслана (ML-инженер)\n",
+        "\n",
+        "**Задача:** регрессия, нужно предсказать годовую инфляцию `inflation_annual` (доля: 0.08 = 8%) по макроэкономическим показателям квартала.\n",
+        "Данные уже очищены, закодированы, масштабированы и разбиты на train/test в ноутбуке `02_preprocessing`.\n",
+        "\n",
+        "Все модели обучаются **на одних и тех же** обучающих данных: так их можно честно сравнивать."
+      ]
+    },
+    {
+      "cell_type": "code",
+      "execution_count": null,
+      "id": "804e9dcd",
+      "metadata": {
+        "execution": {
+          "iopub.execute_input": "2026-12-01T08:15:16.027846Z",
+          "iopub.status.busy": "2026-12-01T08:15:16.027604Z",
+          "iopub.status.idle": "2026-12-01T08:15:17.351226Z",
+          "shell.execute_reply": "2026-12-01T08:15:17.350234Z"
+        },
+        "id": "804e9dcd"
+      },
+      "outputs": [],
+      "source": [
+        "import numpy as np\n",
+        "import pandas as pd\n",
+        "import matplotlib.pyplot as plt\n",
+        "import seaborn as sns\n",
+        "import warnings\n",
+        "warnings.filterwarnings(\"ignore\")\n",
+        "\n",
+        "sns.set_theme(style=\"whitegrid\")\n",
+        "plt.rcParams[\"figure.figsize\"] = (10, 5)\n",
+        "pd.set_option(\"display.max_columns\", 30)\n",
+        "pd.set_option(\"display.width\", 200)"
+      ]
+    },
+    {
+      "cell_type": "code",
+      "execution_count": null,
+      "id": "e31febea",
+      "metadata": {
+        "execution": {
+          "iopub.execute_input": "2026-12-01T08:15:17.353045Z",
+          "iopub.status.busy": "2026-12-01T08:15:17.352509Z",
+          "iopub.status.idle": "2026-12-01T08:15:17.563890Z",
+          "shell.execute_reply": "2026-12-01T08:15:17.562781Z"
+        },
+        "id": "e31febea",
+        "outputId": "97e0fb10-d29d-4f29-fda2-d5a4d3172259"
+      },
+      "outputs": [
+        {
+          "name": "stdout",
+          "output_type": "stream",
+          "text": [
+            "Файл загружен: ../data/train.csv\n",
+            "Файл загружен: ../data/test.csv\n",
+            "Train: (63, 18) Test: (16, 18)\n"
+          ]
+        }
+      ],
+      "source": [
+        "import os, sys\n",
+        "\n",
+        "# ── Откуда брать данные ──────────────────────────────────────────────\n",
+        "GITHUB_USER = \"hahathon00\"             # логин Русланы на GitHub (владелец репозитория)\n",
+        "REPO_NAME   = \"ml-project-24-1-team1\"  # название репозитория\n",
+        "\n",
+        "def load_csv(name):\n",
+        "    \"\"\"Читает CSV из папки data/ репозитория на GitHub.\n",
+        "    Если не получилось — ищет файл локально, а в Colab предлагает загрузить его вручную.\"\"\"\n",
+        "    candidates = [f\"https://raw.githubusercontent.com/{GITHUB_USER}/{REPO_NAME}/main/data/{name}\",\n",
+        "                  f\"../data/{name}\", f\"data/{name}\", name]\n",
+        "    for path in candidates:\n",
+        "        try:\n",
+        "            data = pd.read_csv(path)\n",
+        "            print(\"Файл загружен:\", path if not path.startswith(\"http\") else \"GitHub → data/\" + name)\n",
+        "            return data\n",
+        "        except Exception:\n",
+        "            continue\n",
+        "    if \"google.colab\" in sys.modules:\n",
+        "        from google.colab import files\n",
+        "        print(f\"Файл {name} не найден. Загрузите его с компьютера:\")\n",
+        "        files.upload()\n",
+        "        return pd.read_csv(name)\n",
+        "    raise FileNotFoundError(name)\n",
+        "\n",
+        "train = load_csv(\"train.csv\")\n",
+        "test = load_csv(\"test.csv\")\n",
+        "TARGET = \"inflation_annual\"\n",
+        "FEATURES = [c for c in train.columns if c not in (\"period\", TARGET)]\n",
+        "X_train, y_train = train[FEATURES], train[TARGET]\n",
+        "X_test, y_test = test[FEATURES], test[TARGET]\n",
+        "print(\"Train:\", X_train.shape, \"Test:\", X_test.shape)"
+      ]
+    },
+    {
+      "cell_type": "markdown",
+      "id": "a542a0e2",
+      "metadata": {
+        "id": "a542a0e2"
+      },
+      "source": [
+        "## 1. Базовая модель (baseline)\n",
+        "Сначала обучим простейшую модель, которая всегда предсказывает среднюю инфляцию из train (`DummyRegressor`). Любая полезная модель должна быть **лучше** этой точки отсчёта."
+      ]
+    },
+    {
+      "cell_type": "code",
+      "execution_count": null,
+      "id": "39c385d3",
+      "metadata": {
+        "execution": {
+          "iopub.execute_input": "2026-12-01T08:15:17.567880Z",
+          "iopub.status.busy": "2026-12-01T08:15:17.567183Z",
+          "iopub.status.idle": "2026-12-01T08:15:17.714641Z",
+          "shell.execute_reply": "2026-12-01T08:15:17.713454Z"
+        },
+        "id": "39c385d3",
+        "outputId": "5f593dd6-ffb7-463f-b702-5e65537ad51a"
+      },
+      "outputs": [
+        {
+          "name": "stdout",
+          "output_type": "stream",
+          "text": [
+            "Baseline (среднее)           R² train = 0.000 | R² test = -0.190 | MAE test = 2.89 п.п.\n"
+          ]
+        }
+      ],
+      "source": [
+        "from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score\n",
+        "\n",
+        "results = {}   # сюда складываем метрики всех моделей\n",
+        "\n",
+        "def evaluate(name, model):\n",
+        "    \"\"\"Обучает модель на train и считает метрики на train и test.\"\"\"\n",
+        "    model.fit(X_train, y_train)\n",
+        "    row = {}\n",
+        "    for part, X_, y_ in [(\"train\", X_train, y_train), (\"test\", X_test, y_test)]:\n",
+        "        pred = model.predict(X_)\n",
+        "        mse = mean_squared_error(y_, pred)\n",
+        "        row[f\"MAE_{part}\"] = mean_absolute_error(y_, pred)\n",
+        "        row[f\"RMSE_{part}\"] = np.sqrt(mse)\n",
+        "        row[f\"R2_{part}\"] = r2_score(y_, pred)\n",
+        "    results[name] = row\n",
+        "    print(f\"{name:28s} R² train = {row['R2_train']:.3f} | R² test = {row['R2_test']:.3f} | \"\n",
+        "          f\"MAE test = {row['MAE_test']*100:.2f} п.п.\")\n",
+        "    return model\n",
+        "\n",
+        "from sklearn.dummy import DummyRegressor\n",
+        "baseline = evaluate(\"Baseline (среднее)\", DummyRegressor(strategy=\"mean\"))"
+      ]
+    },
+    {
+      "cell_type": "markdown",
+      "id": "f36565a0",
+      "metadata": {
+        "id": "f36565a0"
+      },
+      "source": [
+        "## 2. Линейная регрессия\n",
+        "Модель предполагает, что инфляция — это взвешенная сумма признаков: $\\hat y = w_0 + w_1x_1 + \\dots + w_nx_n$. Веса подбираются методом наименьших квадратов. Гиперпараметров у модели нет."
+      ]
+    },
+    {
+      "cell_type": "code",
+      "execution_count": null,
+      "id": "f827f986",
+      "metadata": {
+        "execution": {
+          "iopub.execute_input": "2026-12-01T08:15:17.719011Z",
+          "iopub.status.busy": "2026-12-01T08:15:17.716054Z",
+          "iopub.status.idle": "2026-12-01T08:15:17.947838Z",
+          "shell.execute_reply": "2026-12-01T08:15:17.946998Z"
+        },
+        "id": "f827f986",
+        "outputId": "04efa315-9411-4313-a3b4-81bde6987de2"
+      },
+      "outputs": [
+        {
+          "name": "stdout",
+          "output_type": "stream",
+          "text": [
+            "Линейная регрессия           R² train = 0.821 | R² test = 0.228 | MAE test = 2.07 п.п.\n"
+          ]
+        }
+      ],
+      "source": [
+        "from sklearn.linear_model import LinearRegression\n",
+        "lin_reg = evaluate(\"Линейная регрессия\", LinearRegression())"
+      ]
+    },
+    {
+      "cell_type": "markdown",
+      "id": "26f45b36",
+      "metadata": {
+        "id": "26f45b36"
+      },
+      "source": [
+        "Линейная регрессия заметно лучше baseline: макропоказатели действительно объясняют значительную часть колебаний инфляции. Но разрыв между R² на train (0.82) и test (0.23) большой — это **переобучение**: признаков 18, а обучающих строк всего 63, поэтому модель частично подстраивается под шум."
+      ]
+    }
+  ],
+  "metadata": {
+    "kernelspec": {
+      "display_name": "Python 3",
+      "language": "python",
+      "name": "python3"
+    },
+    "language_info": {
+      "codemirror_mode": {
+        "name": "ipython",
+        "version": 3
+      },
+      "file_extension": ".py",
+      "mimetype": "text/x-python",
+      "name": "python",
+      "nbconvert_exporter": "python",
+      "pygments_lexer": "ipython3",
+      "version": "3.12.3"
+    },
+    "colab": {
+      "provenance": [],
+      "include_colab_link": true
+    }
+  },
+  "nbformat": 4,
+  "nbformat_minor": 5
+}
