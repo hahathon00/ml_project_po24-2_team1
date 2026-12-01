@@ -1,0 +1,1064 @@
+{
+  "cells": [
+    {
+      "cell_type": "markdown",
+      "metadata": {
+        "id": "view-in-github",
+        "colab_type": "text"
+      },
+      "source": [
+        "<a href=\"https://colab.research.google.com/github/hahathon00/ml_project_po24-2_team1/blob/main/%D1%88%D0%B0%D0%B3%20%E2%84%961\" target=\"_parent\"><img src=\"https://colab.research.google.com/assets/colab-badge.svg\" alt=\"Open In Colab\"/></a>"
+      ]
+    },
+    {
+      "cell_type": "markdown",
+      "id": "418de464",
+      "metadata": {
+        "id": "418de464"
+      },
+      "source": [
+        "# 01 — Исследовательский анализ данных (EDA)\n",
+        "\n",
+        "**Проект:** прогнозирование инфляции в Казахстане по макроэкономическим показателям\n",
+        "**Раздел выполнила:** Ангелина (аналитик данных)\n",
+        "\n",
+        "В этом ноутбуке мы изучаем исходные данные: их структуру, типы признаков, пропуски, дубликаты, выбросы, распределения и взаимосвязи с целевой переменной — инфляцией."
+      ]
+    },
+    {
+      "cell_type": "code",
+      "execution_count": null,
+      "id": "7d62704b",
+      "metadata": {
+        "execution": {
+          "iopub.execute_input": "2026-12-01T08:15:05.865167Z",
+          "iopub.status.busy": "2026-12-01T08:15:05.864890Z",
+          "iopub.status.idle": "2026-12-01T08:15:07.336149Z",
+          "shell.execute_reply": "2026-12-01T08:15:07.335127Z"
+        },
+        "id": "7d62704b"
+      },
+      "outputs": [],
+      "source": [
+        "import numpy as np\n",
+        "import pandas as pd\n",
+        "import matplotlib.pyplot as plt\n",
+        "import seaborn as sns\n",
+        "import warnings\n",
+        "warnings.filterwarnings(\"ignore\")\n",
+        "\n",
+        "sns.set_theme(style=\"whitegrid\")\n",
+        "plt.rcParams[\"figure.figsize\"] = (10, 5)\n",
+        "pd.set_option(\"display.max_columns\", 30)\n",
+        "pd.set_option(\"display.width\", 200)"
+      ]
+    },
+    {
+      "cell_type": "code",
+      "execution_count": null,
+      "id": "eb9580a5",
+      "metadata": {
+        "execution": {
+          "iopub.execute_input": "2026-12-01T08:15:07.337895Z",
+          "iopub.status.busy": "2026-12-01T08:15:07.337360Z",
+          "iopub.status.idle": "2026-12-01T08:15:07.461950Z",
+          "shell.execute_reply": "2026-12-01T08:15:07.461163Z"
+        },
+        "id": "eb9580a5",
+        "outputId": "b8d107f0-60f4-4e20-afef-69b09d1d0121"
+      },
+      "outputs": [
+        {
+          "name": "stdout",
+          "output_type": "stream",
+          "text": [
+            "Файл загружен: ../data/macro_kz_raw.csv\n"
+          ]
+        }
+      ],
+      "source": [
+        "import os, sys\n",
+        "\n",
+        "GITHUB_USER = \"hahathon00\"\n",
+        "REPO_NAME   = \"ml-project-24-1-team1\"\n",
+        "\n",
+        "def load_csv(name):\n",
+        "    \"\"\"Читает CSV из папки data/ репозитория на GitHub.\n",
+        "    Если не получилось — ищет файл локально, а в Colab предлагает загрузить его вручную.\"\"\"\n",
+        "    candidates = [f\"https://raw.githubusercontent.com/{GITHUB_USER}/{REPO_NAME}/main/data/{name}\",\n",
+        "                  f\"../data/{name}\", f\"data/{name}\", name]\n",
+        "    for path in candidates:\n",
+        "        try:\n",
+        "            data = pd.read_csv(path)\n",
+        "            print(\"Файл загружен:\", path if not path.startswith(\"http\") else \"GitHub → data/\" + name)\n",
+        "            return data\n",
+        "        except Exception:\n",
+        "            continue\n",
+        "    if \"google.colab\" in sys.modules:\n",
+        "        from google.colab import files\n",
+        "        print(f\"Файл {name} не найден. Загрузите его с компьютера:\")\n",
+        "        files.upload()\n",
+        "        return pd.read_csv(name)\n",
+        "    raise FileNotFoundError(name)\n",
+        "\n",
+        "raw = load_csv(\"macro_kz_raw.csv\")"
+      ]
+    },
+    {
+      "cell_type": "markdown",
+      "id": "fc27451e",
+      "metadata": {
+        "id": "fc27451e"
+      },
+      "source": [
+        "## 1. Структура набора данных\n",
+        "Каждая строка — один квартал (с Q1 2005 по Q2 2026), каждый столбец — макроэкономический показатель Казахстана."
+      ]
+    },
+    {
+      "cell_type": "code",
+      "execution_count": null,
+      "id": "a65fdf9f",
+      "metadata": {
+        "execution": {
+          "iopub.execute_input": "2026-12-01T08:15:07.463627Z",
+          "iopub.status.busy": "2026-12-01T08:15:07.463126Z",
+          "iopub.status.idle": "2026-12-01T08:15:07.478720Z",
+          "shell.execute_reply": "2026-12-01T08:15:07.477948Z"
+        },
+        "id": "a65fdf9f",
+        "outputId": "5d8763ce-bf01-4790-a7da-914b9c7fd2f4"
+      },
+      "outputs": [
+        {
+          "name": "stdout",
+          "output_type": "stream",
+          "text": [
+            "Размер таблицы (строк, столбцов): (86, 14)\n"
+          ]
+        },
+        {
+          "data": {
+            "text/html": [
+              "<div>\n",
+              "<style scoped>\n",
+              "    .dataframe tbody tr th:only-of-type {\n",
+              "        vertical-align: middle;\n",
+              "    }\n",
+              "\n",
+              "    .dataframe tbody tr th {\n",
+              "        vertical-align: top;\n",
+              "    }\n",
+              "\n",
+              "    .dataframe thead th {\n",
+              "        text-align: right;\n",
+              "    }\n",
+              "</style>\n",
+              "<table border=\"1\" class=\"dataframe\">\n",
+              "  <thead>\n",
+              "    <tr style=\"text-align: right;\">\n",
+              "      <th></th>\n",
+              "      <th>Дата/квартал</th>\n",
+              "      <th>Темп роста ВВП (%) (gdp_growth_rate)</th>\n",
+              "      <th>Объем ВВП (номинальный) (gdp_value) МЛРД</th>\n",
+              "      <th>Индекс промыш. производства (industrial_production_index )</th>\n",
+              "      <th>Уровень безработицы (unemployment_rate)</th>\n",
+              "      <th>Уровень инфляции (ИПЦ) (inflation_rate)</th>\n",
+              "      <th>Ключевая ставка ЦБ (policy_rate)</th>\n",
+              "      <th>Гос. расходы (goverment_spending)</th>\n",
+              "      <th>Объем экспорта (exports_volume) МЛРД</th>\n",
+              "      <th>Объем импорта (imports_volume) МЛРД</th>\n",
+              "      <th>Приток прямых иностран. инвестиций (fdi_inflow) МЛРД</th>\n",
+              "      <th>Цена нефти Brent (oil_price_brent) $/б</th>\n",
+              "      <th>Индекс деловой активности (PMI) pmi_index</th>\n",
+              "      <th>Курс доллара (usd_kzt_rate)</th>\n",
+              "    </tr>\n",
+              "  </thead>\n",
+              "  <tbody>\n",
+              "    <tr>\n",
+              "      <th>0</th>\n",
+              "      <td>Q1 2005</td>\n",
+              "      <td>0.091</td>\n",
+              "      <td>1377.3</td>\n",
+              "      <td>1.074</td>\n",
+              "      <td>0.085</td>\n",
+              "      <td>0.019</td>\n",
+              "      <td>8.00%</td>\n",
+              "      <td>338.00</td>\n",
+              "      <td>811.3</td>\n",
+              "      <td>492.1</td>\n",
+              "      <td>1.2</td>\n",
+              "      <td>48.87</td>\n",
+              "      <td>Н/Д</td>\n",
+              "      <td>131.21</td>\n",
+              "    </tr>\n",
+              "    <tr>\n",
+              "      <th>1</th>\n",
+              "      <td>Q2 2005</td>\n",
+              "      <td>0.091</td>\n",
+              "      <td>1600.0</td>\n",
+              "      <td>1.034</td>\n",
+              "      <td>0.080</td>\n",
+              "      <td>0.019</td>\n",
+              "      <td>8.00%</td>\n",
+              "      <td>458.00</td>\n",
+              "      <td>904.4</td>\n",
+              "      <td>545.3</td>\n",
+              "      <td>1.4</td>\n",
+              "      <td>53.09</td>\n",
+              "      <td>Н/Д</td>\n",
+              "      <td>133.14</td>\n",
+              "    </tr>\n",
+              "    <tr>\n",
+              "      <th>2</th>\n",
+              "      <td>Q3 2005</td>\n",
+              "      <td>0.089</td>\n",
+              "      <td>4300.0</td>\n",
+              "      <td>1.026</td>\n",
+              "      <td>0.078</td>\n",
+              "      <td>0.020</td>\n",
+              "      <td>8.00%</td>\n",
+              "      <td>498.90</td>\n",
+              "      <td>944.3</td>\n",
+              "      <td>585.2</td>\n",
+              "      <td>1.6</td>\n",
+              "      <td>64.31</td>\n",
+              "      <td>Н/Д</td>\n",
+              "      <td>134.98</td>\n",
+              "    </tr>\n",
+              "    <tr>\n",
+              "      <th>3</th>\n",
+              "      <td>Q4 2005</td>\n",
+              "      <td>0.097</td>\n",
+              "      <td>3290.0</td>\n",
+              "      <td>1.051</td>\n",
+              "      <td>0.081</td>\n",
+              "      <td>0.024</td>\n",
+              "      <td>8.00%</td>\n",
+              "      <td>696.99</td>\n",
+              "      <td>1037.4</td>\n",
+              "      <td>678.3</td>\n",
+              "      <td>2.2</td>\n",
+              "      <td>55.50</td>\n",
+              "      <td>Н/Д</td>\n",
+              "      <td>133.94</td>\n",
+              "    </tr>\n",
+              "    <tr>\n",
+              "      <th>4</th>\n",
+              "      <td>Q1 2006</td>\n",
+              "      <td>0.077</td>\n",
+              "      <td>1989.5</td>\n",
+              "      <td>1.043</td>\n",
+              "      <td>0.077</td>\n",
+              "      <td>0.032</td>\n",
+              "      <td>9.00%</td>\n",
+              "      <td>404.56</td>\n",
+              "      <td>1003.3</td>\n",
+              "      <td>571.5</td>\n",
+              "      <td>1.9</td>\n",
+              "      <td>62.00</td>\n",
+              "      <td>Н/Д</td>\n",
+              "      <td>127.80</td>\n",
+              "    </tr>\n",
+              "  </tbody>\n",
+              "</table>\n",
+              "</div>"
+            ],
+            "text/plain": [
+              "  Дата/квартал  Темп роста ВВП (%) (gdp_growth_rate)  Объем ВВП (номинальный) (gdp_value) МЛРД  Индекс промыш. производства (industrial_production_index )  Уровень безработицы (unemployment_rate)  \\\n",
+              "0      Q1 2005                                 0.091                                    1377.3                                              1.074                                             0.085   \n",
+              "1      Q2 2005                                 0.091                                    1600.0                                              1.034                                             0.080   \n",
+              "2      Q3 2005                                 0.089                                    4300.0                                              1.026                                             0.078   \n",
+              "3      Q4 2005                                 0.097                                    3290.0                                              1.051                                             0.081   \n",
+              "4      Q1 2006                                 0.077                                    1989.5                                              1.043                                             0.077   \n",
+              "\n",
+              "   Уровень инфляции (ИПЦ) (inflation_rate) Ключевая ставка ЦБ (policy_rate)  Гос. расходы (goverment_spending)  Объем экспорта (exports_volume) МЛРД  Объем импорта (imports_volume) МЛРД  \\\n",
+              "0                                    0.019                            8.00%                             338.00                                 811.3                                492.1   \n",
+              "1                                    0.019                            8.00%                             458.00                                 904.4                                545.3   \n",
+              "2                                    0.020                            8.00%                             498.90                                 944.3                                585.2   \n",
+              "3                                    0.024                            8.00%                             696.99                                1037.4                                678.3   \n",
+              "4                                    0.032                            9.00%                             404.56                                1003.3                                571.5   \n",
+              "\n",
+              "   Приток прямых иностран. инвестиций (fdi_inflow) МЛРД  Цена нефти Brent (oil_price_brent) $/б Индекс деловой активности (PMI) pmi_index  Курс доллара (usd_kzt_rate)  \n",
+              "0                                                1.2                                      48.87                                       Н/Д                       131.21  \n",
+              "1                                                1.4                                      53.09                                       Н/Д                       133.14  \n",
+              "2                                                1.6                                      64.31                                       Н/Д                       134.98  \n",
+              "3                                                2.2                                      55.50                                       Н/Д                       133.94  \n",
+              "4                                                1.9                                      62.00                                       Н/Д                       127.80  "
+            ]
+          },
+          "execution_count": 3,
+          "metadata": {},
+          "output_type": "execute_result"
+        }
+      ],
+      "source": [
+        "print(\"Размер таблицы (строк, столбцов):\", raw.shape)\n",
+        "raw.head()"
+      ]
+    },
+    {
+      "cell_type": "markdown",
+      "id": "a40f5e12",
+      "metadata": {
+        "id": "a40f5e12"
+      },
+      "source": [
+        "Названия столбцов длинные и неудобные для кода, поэтому переименуем их в короткие латинские имена (они уже были указаны в скобках в исходной таблице)."
+      ]
+    },
+    {
+      "cell_type": "code",
+      "execution_count": null,
+      "id": "8efe2d2b",
+      "metadata": {
+        "execution": {
+          "iopub.execute_input": "2026-12-01T08:15:07.480483Z",
+          "iopub.status.busy": "2026-12-01T08:15:07.479945Z",
+          "iopub.status.idle": "2026-12-01T08:15:07.487348Z",
+          "shell.execute_reply": "2026-12-01T08:15:07.486629Z"
+        },
+        "id": "8efe2d2b",
+        "outputId": "476382c0-9063-4559-8343-4aba94dfc458"
+      },
+      "outputs": [
+        {
+          "data": {
+            "text/html": [
+              "<div>\n",
+              "<style scoped>\n",
+              "    .dataframe tbody tr th:only-of-type {\n",
+              "        vertical-align: middle;\n",
+              "    }\n",
+              "\n",
+              "    .dataframe tbody tr th {\n",
+              "        vertical-align: top;\n",
+              "    }\n",
+              "\n",
+              "    .dataframe thead th {\n",
+              "        text-align: right;\n",
+              "    }\n",
+              "</style>\n",
+              "<table border=\"1\" class=\"dataframe\">\n",
+              "  <thead>\n",
+              "    <tr style=\"text-align: right;\">\n",
+              "      <th></th>\n",
+              "      <th>Исходное название</th>\n",
+              "      <th>Новое название</th>\n",
+              "    </tr>\n",
+              "  </thead>\n",
+              "  <tbody>\n",
+              "    <tr>\n",
+              "      <th>0</th>\n",
+              "      <td>Дата/квартал</td>\n",
+              "      <td>period</td>\n",
+              "    </tr>\n",
+              "    <tr>\n",
+              "      <th>1</th>\n",
+              "      <td>Темп роста ВВП (%) (gdp_growth_rate)</td>\n",
+              "      <td>gdp_growth_rate</td>\n",
+              "    </tr>\n",
+              "    <tr>\n",
+              "      <th>2</th>\n",
+              "      <td>Объем ВВП (номинальный) (gdp_value) МЛРД</td>\n",
+              "      <td>gdp_value</td>\n",
+              "    </tr>\n",
+              "    <tr>\n",
+              "      <th>3</th>\n",
+              "      <td>Индекс промыш. производства (industrial_produc...</td>\n",
+              "      <td>industrial_production_index</td>\n",
+              "    </tr>\n",
+              "    <tr>\n",
+              "      <th>4</th>\n",
+              "      <td>Уровень безработицы (unemployment_rate)</td>\n",
+              "      <td>unemployment_rate</td>\n",
+              "    </tr>\n",
+              "    <tr>\n",
+              "      <th>5</th>\n",
+              "      <td>Уровень инфляции (ИПЦ) (inflation_rate)</td>\n",
+              "      <td>inflation_rate</td>\n",
+              "    </tr>\n",
+              "    <tr>\n",
+              "      <th>6</th>\n",
+              "      <td>Ключевая ставка ЦБ (policy_rate)</td>\n",
+              "      <td>policy_rate</td>\n",
+              "    </tr>\n",
+              "    <tr>\n",
+              "      <th>7</th>\n",
+              "      <td>Гос. расходы (goverment_spending)</td>\n",
+              "      <td>government_spending</td>\n",
+              "    </tr>\n",
+              "    <tr>\n",
+              "      <th>8</th>\n",
+              "      <td>Объем экспорта (exports_volume) МЛРД</td>\n",
+              "      <td>exports_volume</td>\n",
+              "    </tr>\n",
+              "    <tr>\n",
+              "      <th>9</th>\n",
+              "      <td>Объем импорта (imports_volume) МЛРД</td>\n",
+              "      <td>imports_volume</td>\n",
+              "    </tr>\n",
+              "    <tr>\n",
+              "      <th>10</th>\n",
+              "      <td>Приток прямых иностран. инвестиций (fdi_inflow...</td>\n",
+              "      <td>fdi_inflow</td>\n",
+              "    </tr>\n",
+              "    <tr>\n",
+              "      <th>11</th>\n",
+              "      <td>Цена нефти Brent (oil_price_brent) $/б</td>\n",
+              "      <td>oil_price_brent</td>\n",
+              "    </tr>\n",
+              "    <tr>\n",
+              "      <th>12</th>\n",
+              "      <td>Индекс деловой активности (PMI) pmi_index</td>\n",
+              "      <td>pmi_index</td>\n",
+              "    </tr>\n",
+              "    <tr>\n",
+              "      <th>13</th>\n",
+              "      <td>Курс доллара (usd_kzt_rate)</td>\n",
+              "      <td>usd_kzt_rate</td>\n",
+              "    </tr>\n",
+              "  </tbody>\n",
+              "</table>\n",
+              "</div>"
+            ],
+            "text/plain": [
+              "                                    Исходное название               Новое название\n",
+              "0                                        Дата/квартал                       period\n",
+              "1                Темп роста ВВП (%) (gdp_growth_rate)              gdp_growth_rate\n",
+              "2            Объем ВВП (номинальный) (gdp_value) МЛРД                    gdp_value\n",
+              "3   Индекс промыш. производства (industrial_produc...  industrial_production_index\n",
+              "4             Уровень безработицы (unemployment_rate)            unemployment_rate\n",
+              "5             Уровень инфляции (ИПЦ) (inflation_rate)               inflation_rate\n",
+              "6                    Ключевая ставка ЦБ (policy_rate)                  policy_rate\n",
+              "7                   Гос. расходы (goverment_spending)          government_spending\n",
+              "8                Объем экспорта (exports_volume) МЛРД               exports_volume\n",
+              "9                 Объем импорта (imports_volume) МЛРД               imports_volume\n",
+              "10  Приток прямых иностран. инвестиций (fdi_inflow...                   fdi_inflow\n",
+              "11             Цена нефти Brent (oil_price_brent) $/б              oil_price_brent\n",
+              "12          Индекс деловой активности (PMI) pmi_index                    pmi_index\n",
+              "13                        Курс доллара (usd_kzt_rate)                 usd_kzt_rate"
+            ]
+          },
+          "execution_count": 4,
+          "metadata": {},
+          "output_type": "execute_result"
+        }
+      ],
+      "source": [
+        "NEW_NAMES = [\"period\", \"gdp_growth_rate\", \"gdp_value\", \"industrial_production_index\",\n",
+        "             \"unemployment_rate\", \"inflation_rate\", \"policy_rate\", \"government_spending\",\n",
+        "             \"exports_volume\", \"imports_volume\", \"fdi_inflow\", \"oil_price_brent\",\n",
+        "             \"pmi_index\", \"usd_kzt_rate\"]\n",
+        "df = raw.copy()\n",
+        "df.columns = NEW_NAMES\n",
+        "pd.DataFrame({\"Исходное название\": raw.columns, \"Новое название\": NEW_NAMES})"
+      ]
+    },
+    {
+      "cell_type": "code",
+      "execution_count": null,
+      "id": "6c418e39",
+      "metadata": {
+        "execution": {
+          "iopub.execute_input": "2026-12-01T08:15:07.488910Z",
+          "iopub.status.busy": "2026-12-01T08:15:07.488461Z",
+          "iopub.status.idle": "2026-12-01T08:15:07.500320Z",
+          "shell.execute_reply": "2026-12-01T08:15:07.499619Z"
+        },
+        "id": "6c418e39",
+        "outputId": "6a912582-660f-476b-f4bd-a2d39a72e8d4"
+      },
+      "outputs": [
+        {
+          "name": "stdout",
+          "output_type": "stream",
+          "text": [
+            "<class 'pandas.DataFrame'>\n",
+            "RangeIndex: 86 entries, 0 to 85\n",
+            "Data columns (total 14 columns):\n",
+            " #   Column                       Non-Null Count  Dtype  \n",
+            "---  ------                       --------------  -----  \n",
+            " 0   period                       86 non-null     str    \n",
+            " 1   gdp_growth_rate              86 non-null     float64\n",
+            " 2   gdp_value                    86 non-null     float64\n",
+            " 3   industrial_production_index  86 non-null     float64\n",
+            " 4   unemployment_rate            86 non-null     float64\n",
+            " 5   inflation_rate               86 non-null     float64\n",
+            " 6   policy_rate                  86 non-null     str    \n",
+            " 7   government_spending          86 non-null     float64\n",
+            " 8   exports_volume               86 non-null     float64\n",
+            " 9   imports_volume               86 non-null     float64\n",
+            " 10  fdi_inflow                   86 non-null     float64\n",
+            " 11  oil_price_brent              86 non-null     float64\n",
+            " 12  pmi_index                    86 non-null     str    \n",
+            " 13  usd_kzt_rate                 86 non-null     float64\n",
+            "dtypes: float64(11), str(3)\n",
+            "memory usage: 9.5 KB\n"
+          ]
+        }
+      ],
+      "source": [
+        "df.info()"
+      ]
+    },
+    {
+      "cell_type": "markdown",
+      "id": "8933f699",
+      "metadata": {
+        "id": "8933f699"
+      },
+      "source": [
+        "**Что видно из `info()`:**\n",
+        "- 86 наблюдений, 14 столбцов, почти все числовые (`float64`).\n",
+        "- `period` — текст вида «Q1 2005», из него можно получить год и квартал.\n",
+        "- `policy_rate` (ключевая ставка) хранится как **текст** с символом «%» — его нужно перевести в число.\n",
+        "- `pmi_index` тоже **текстовый**: вместо пропусков стоит «Н/Д».\n",
+        "\n",
+        "Для анализа сразу приведём типы (полная обработка будет в ноутбуке предобработки `02_preprocessing`)."
+      ]
+    },
+    {
+      "cell_type": "code",
+      "execution_count": null,
+      "id": "4560f2c2",
+      "metadata": {
+        "execution": {
+          "iopub.execute_input": "2026-12-01T08:15:07.501699Z",
+          "iopub.status.busy": "2026-12-01T08:15:07.501301Z",
+          "iopub.status.idle": "2026-12-01T08:15:07.511499Z",
+          "shell.execute_reply": "2026-12-01T08:15:07.510777Z"
+        },
+        "id": "4560f2c2",
+        "outputId": "26cc5177-bfe4-4e3d-9a4c-9154abf592ab"
+      },
+      "outputs": [
+        {
+          "data": {
+            "text/plain": [
+              "period                                    str\n",
+              "gdp_growth_rate                       float64\n",
+              "gdp_value                             float64\n",
+              "industrial_production_index           float64\n",
+              "unemployment_rate                     float64\n",
+              "inflation_rate                        float64\n",
+              "policy_rate                           float64\n",
+              "government_spending                   float64\n",
+              "exports_volume                        float64\n",
+              "imports_volume                        float64\n",
+              "fdi_inflow                            float64\n",
+              "oil_price_brent                       float64\n",
+              "pmi_index                             float64\n",
+              "usd_kzt_rate                          float64\n",
+              "quarter                                 int64\n",
+              "year                                    int64\n",
+              "date                           datetime64[us]\n",
+              "dtype: object"
+            ]
+          },
+          "execution_count": 6,
+          "metadata": {},
+          "output_type": "execute_result"
+        }
+      ],
+      "source": [
+        "df[\"policy_rate\"] = df[\"policy_rate\"].str.rstrip(\"%\").astype(float) / 100\n",
+        "df[\"pmi_index\"] = pd.to_numeric(df[\"pmi_index\"], errors=\"coerce\")\n",
+        "df[\"quarter\"] = df[\"period\"].str[1].astype(int)\n",
+        "df[\"year\"] = df[\"period\"].str[-4:].astype(int)\n",
+        "df[\"date\"] = pd.to_datetime(df[\"year\"].astype(str) + \"-\" + (df[\"quarter\"] * 3 - 2).astype(str) + \"-01\")\n",
+        "df.dtypes"
+      ]
+    },
+    {
+      "cell_type": "markdown",
+      "id": "89b046ef",
+      "metadata": {
+        "id": "89b046ef"
+      },
+      "source": [
+        "### Пропуски"
+      ]
+    },
+    {
+      "cell_type": "code",
+      "execution_count": null,
+      "id": "60ddd816",
+      "metadata": {
+        "execution": {
+          "iopub.execute_input": "2026-12-01T08:15:07.513706Z",
+          "iopub.status.busy": "2026-12-01T08:15:07.513141Z",
+          "iopub.status.idle": "2026-12-01T08:15:07.522165Z",
+          "shell.execute_reply": "2026-12-01T08:15:07.521264Z"
+        },
+        "id": "60ddd816",
+        "outputId": "18d0b929-2dd7-4752-b801-9c318528b6aa"
+      },
+      "outputs": [
+        {
+          "data": {
+            "text/html": [
+              "<div>\n",
+              "<style scoped>\n",
+              "    .dataframe tbody tr th:only-of-type {\n",
+              "        vertical-align: middle;\n",
+              "    }\n",
+              "\n",
+              "    .dataframe tbody tr th {\n",
+              "        vertical-align: top;\n",
+              "    }\n",
+              "\n",
+              "    .dataframe thead th {\n",
+              "        text-align: right;\n",
+              "    }\n",
+              "</style>\n",
+              "<table border=\"1\" class=\"dataframe\">\n",
+              "  <thead>\n",
+              "    <tr style=\"text-align: right;\">\n",
+              "      <th></th>\n",
+              "      <th>Пропусков</th>\n",
+              "      <th>Доля, %</th>\n",
+              "    </tr>\n",
+              "  </thead>\n",
+              "  <tbody>\n",
+              "    <tr>\n",
+              "      <th>pmi_index</th>\n",
+              "      <td>56</td>\n",
+              "      <td>65.1</td>\n",
+              "    </tr>\n",
+              "  </tbody>\n",
+              "</table>\n",
+              "</div>"
+            ],
+            "text/plain": [
+              "           Пропусков  Доля, %\n",
+              "pmi_index         56     65.1"
+            ]
+          },
+          "execution_count": 7,
+          "metadata": {},
+          "output_type": "execute_result"
+        }
+      ],
+      "source": [
+        "missing = pd.DataFrame({\"Пропусков\": df.isna().sum(),\n",
+        "                        \"Доля, %\": (df.isna().mean() * 100).round(1)})\n",
+        "missing[missing[\"Пропусков\"] > 0]"
+      ]
+    },
+    {
+      "cell_type": "code",
+      "execution_count": null,
+      "id": "1ddea7b8",
+      "metadata": {
+        "execution": {
+          "iopub.execute_input": "2026-12-01T08:15:07.523812Z",
+          "iopub.status.busy": "2026-12-01T08:15:07.523246Z",
+          "iopub.status.idle": "2026-12-01T08:15:07.527840Z",
+          "shell.execute_reply": "2026-12-01T08:15:07.527070Z"
+        },
+        "id": "1ddea7b8",
+        "outputId": "4aa57e0b-c382-4fb4-a690-c9333f643f4d"
+      },
+      "outputs": [
+        {
+          "name": "stdout",
+          "output_type": "stream",
+          "text": [
+            "PMI появляется только с Q1 2019\n"
+          ]
+        }
+      ],
+      "source": [
+        "pmi_start = df.loc[df[\"pmi_index\"].notna(), \"period\"].iloc[0]\n",
+        "print(\"PMI появляется только с\", pmi_start)"
+      ]
+    },
+    {
+      "cell_type": "markdown",
+      "id": "1ecc3225",
+      "metadata": {
+        "id": "1ecc3225"
+      },
+      "source": [
+        "### Дубликаты"
+      ]
+    },
+    {
+      "cell_type": "code",
+      "execution_count": null,
+      "id": "7f8e5ac4",
+      "metadata": {
+        "execution": {
+          "iopub.execute_input": "2026-12-01T08:15:07.529850Z",
+          "iopub.status.busy": "2026-12-01T08:15:07.529159Z",
+          "iopub.status.idle": "2026-12-01T08:15:07.541623Z",
+          "shell.execute_reply": "2026-12-01T08:15:07.540916Z"
+        },
+        "id": "7f8e5ac4",
+        "outputId": "a6fca559-0688-4e95-dff9-ecba02a12378"
+      },
+      "outputs": [
+        {
+          "name": "stdout",
+          "output_type": "stream",
+          "text": [
+            "Полностью одинаковых строк: 0\n",
+            "Повторяющихся кварталов: 0\n"
+          ]
+        },
+        {
+          "data": {
+            "text/html": [
+              "<div>\n",
+              "<style scoped>\n",
+              "    .dataframe tbody tr th:only-of-type {\n",
+              "        vertical-align: middle;\n",
+              "    }\n",
+              "\n",
+              "    .dataframe tbody tr th {\n",
+              "        vertical-align: top;\n",
+              "    }\n",
+              "\n",
+              "    .dataframe thead th {\n",
+              "        text-align: right;\n",
+              "    }\n",
+              "</style>\n",
+              "<table border=\"1\" class=\"dataframe\">\n",
+              "  <thead>\n",
+              "    <tr style=\"text-align: right;\">\n",
+              "      <th></th>\n",
+              "      <th>period</th>\n",
+              "      <th>gdp_value</th>\n",
+              "    </tr>\n",
+              "  </thead>\n",
+              "  <tbody>\n",
+              "    <tr>\n",
+              "      <th>67</th>\n",
+              "      <td>Q4 2021</td>\n",
+              "      <td>38278.22</td>\n",
+              "    </tr>\n",
+              "    <tr>\n",
+              "      <th>70</th>\n",
+              "      <td>Q3 2022</td>\n",
+              "      <td>38278.22</td>\n",
+              "    </tr>\n",
+              "    <tr>\n",
+              "      <th>75</th>\n",
+              "      <td>Q4 2023</td>\n",
+              "      <td>54681.77</td>\n",
+              "    </tr>\n",
+              "    <tr>\n",
+              "      <th>79</th>\n",
+              "      <td>Q4 2024</td>\n",
+              "      <td>54681.77</td>\n",
+              "    </tr>\n",
+              "  </tbody>\n",
+              "</table>\n",
+              "</div>"
+            ],
+            "text/plain": [
+              "     period  gdp_value\n",
+              "67  Q4 2021   38278.22\n",
+              "70  Q3 2022   38278.22\n",
+              "75  Q4 2023   54681.77\n",
+              "79  Q4 2024   54681.77"
+            ]
+          },
+          "execution_count": 9,
+          "metadata": {},
+          "output_type": "execute_result"
+        }
+      ],
+      "source": [
+        "print(\"Полностью одинаковых строк:\", df.duplicated().sum())\n",
+        "print(\"Повторяющихся кварталов:\", df[\"period\"].duplicated().sum())\n",
+        "\n",
+        "dup_gdp = df[df[\"gdp_value\"].duplicated(keep=False)][[\"period\", \"gdp_value\"]]\n",
+        "dup_gdp"
+      ]
+    },
+    {
+      "cell_type": "markdown",
+      "id": "50746c85",
+      "metadata": {
+        "id": "50746c85"
+      },
+      "source": [
+        "### Описательные статистики"
+      ]
+    },
+    {
+      "cell_type": "code",
+      "execution_count": null,
+      "id": "f961b141",
+      "metadata": {
+        "execution": {
+          "iopub.execute_input": "2026-12-01T08:15:07.543274Z",
+          "iopub.status.busy": "2026-12-01T08:15:07.542703Z",
+          "iopub.status.idle": "2026-12-01T08:15:07.569036Z",
+          "shell.execute_reply": "2026-12-01T08:15:07.568257Z"
+        },
+        "id": "f961b141",
+        "outputId": "ed0c62b8-d875-4e9a-a8ea-ba1374aed3ac"
+      },
+      "outputs": [
+        {
+          "data": {
+            "text/html": [
+              "<div>\n",
+              "<style scoped>\n",
+              "    .dataframe tbody tr th:only-of-type {\n",
+              "        vertical-align: middle;\n",
+              "    }\n",
+              "\n",
+              "    .dataframe tbody tr th {\n",
+              "        vertical-align: top;\n",
+              "    }\n",
+              "\n",
+              "    .dataframe thead th {\n",
+              "        text-align: right;\n",
+              "    }\n",
+              "</style>\n",
+              "<table border=\"1\" class=\"dataframe\">\n",
+              "  <thead>\n",
+              "    <tr style=\"text-align: right;\">\n",
+              "      <th></th>\n",
+              "      <th>count</th>\n",
+              "      <th>mean</th>\n",
+              "      <th>min</th>\n",
+              "      <th>25%</th>\n",
+              "      <th>50%</th>\n",
+              "      <th>75%</th>\n",
+              "      <th>max</th>\n",
+              "      <th>std</th>\n",
+              "    </tr>\n",
+              "  </thead>\n",
+              "  <tbody>\n",
+              "    <tr>\n",
+              "      <th>gdp_growth_rate</th>\n",
+              "      <td>86.0</td>\n",
+              "      <td>0.051</td>\n",
+              "      <td>-0.014</td>\n",
+              "      <td>0.03925</td>\n",
+              "      <td>0.045</td>\n",
+              "      <td>0.0645</td>\n",
+              "      <td>0.106</td>\n",
+              "      <td>0.024225</td>\n",
+              "    </tr>\n",
+              "    <tr>\n",
+              "      <th>gdp_value</th>\n",
+              "      <td>86.0</td>\n",
+              "      <td>14774.322326</td>\n",
+              "      <td>1377.3</td>\n",
+              "      <td>4643.975</td>\n",
+              "      <td>10519.35</td>\n",
+              "      <td>20037.8375</td>\n",
+              "      <td>59836.1</td>\n",
+              "      <td>12936.15261</td>\n",
+              "    </tr>\n",
+              "    <tr>\n",
+              "      <th>industrial_production_index</th>\n",
+              "      <td>86.0</td>\n",
+              "      <td>1.031645</td>\n",
+              "      <td>0.954</td>\n",
+              "      <td>1.00625</td>\n",
+              "      <td>1.03275</td>\n",
+              "      <td>1.0495</td>\n",
+              "      <td>1.115</td>\n",
+              "      <td>0.031024</td>\n",
+              "    </tr>\n",
+              "    <tr>\n",
+              "      <th>unemployment_rate</th>\n",
+              "      <td>86.0</td>\n",
+              "      <td>0.055151</td>\n",
+              "      <td>0.045</td>\n",
+              "      <td>0.04825</td>\n",
+              "      <td>0.05</td>\n",
+              "      <td>0.06075</td>\n",
+              "      <td>0.085</td>\n",
+              "      <td>0.010569</td>\n",
+              "    </tr>\n",
+              "    <tr>\n",
+              "      <th>inflation_rate</th>\n",
+              "      <td>86.0</td>\n",
+              "      <td>0.02186</td>\n",
+              "      <td>0.002</td>\n",
+              "      <td>0.013</td>\n",
+              "      <td>0.02</td>\n",
+              "      <td>0.02675</td>\n",
+              "      <td>0.105</td>\n",
+              "      <td>0.014526</td>\n",
+              "    </tr>\n",
+              "    <tr>\n",
+              "      <th>policy_rate</th>\n",
+              "      <td>86.0</td>\n",
+              "      <td>0.103341</td>\n",
+              "      <td>0.055</td>\n",
+              "      <td>0.075</td>\n",
+              "      <td>0.095</td>\n",
+              "      <td>0.13125</td>\n",
+              "      <td>0.18</td>\n",
+              "      <td>0.036114</td>\n",
+              "    </tr>\n",
+              "    <tr>\n",
+              "      <th>government_spending</th>\n",
+              "      <td>86.0</td>\n",
+              "      <td>2612.574302</td>\n",
+              "      <td>338.0</td>\n",
+              "      <td>1098.5075</td>\n",
+              "      <td>2034.75</td>\n",
+              "      <td>3560.6575</td>\n",
+              "      <td>8932.79</td>\n",
+              "      <td>1991.317262</td>\n",
+              "    </tr>\n",
+              "    <tr>\n",
+              "      <th>exports_volume</th>\n",
+              "      <td>86.0</td>\n",
+              "      <td>4540.862791</td>\n",
+              "      <td>811.3</td>\n",
+              "      <td>2436.675</td>\n",
+              "      <td>3512.3</td>\n",
+              "      <td>6029.55</td>\n",
+              "      <td>10704.0</td>\n",
+              "      <td>2950.67706</td>\n",
+              "    </tr>\n",
+              "    <tr>\n",
+              "      <th>imports_volume</th>\n",
+              "      <td>86.0</td>\n",
+              "      <td>2989.015116</td>\n",
+              "      <td>492.1</td>\n",
+              "      <td>1208.1</td>\n",
+              "      <td>1933.2</td>\n",
+              "      <td>4085.425</td>\n",
+              "      <td>8225.0</td>\n",
+              "      <td>2262.384609</td>\n",
+              "    </tr>\n",
+              "    <tr>\n",
+              "      <th>fdi_inflow</th>\n",
+              "      <td>86.0</td>\n",
+              "      <td>5.19186</td>\n",
+              "      <td>1.2</td>\n",
+              "      <td>4.375</td>\n",
+              "      <td>5.4</td>\n",
+              "      <td>6.2</td>\n",
+              "      <td>7.8</td>\n",
+              "      <td>1.452966</td>\n",
+              "    </tr>\n",
+              "    <tr>\n",
+              "      <th>oil_price_brent</th>\n",
+              "      <td>86.0</td>\n",
+              "      <td>75.489186</td>\n",
+              "      <td>29.33</td>\n",
+              "      <td>58.1725</td>\n",
+              "      <td>70.825</td>\n",
+              "      <td>97.54</td>\n",
+              "      <td>122.5</td>\n",
+              "      <td>23.689895</td>\n",
+              "    </tr>\n",
+              "    <tr>\n",
+              "      <th>pmi_index</th>\n",
+              "      <td>30.0</td>\n",
+              "      <td>50.3</td>\n",
+              "      <td>39.3</td>\n",
+              "      <td>49.575</td>\n",
+              "      <td>50.55</td>\n",
+              "      <td>51.175</td>\n",
+              "      <td>55.1</td>\n",
+              "      <td>2.716235</td>\n",
+              "    </tr>\n",
+              "    <tr>\n",
+              "      <th>usd_kzt_rate</th>\n",
+              "      <td>86.0</td>\n",
+              "      <td>280.191977</td>\n",
+              "      <td>116.28</td>\n",
+              "      <td>146.1125</td>\n",
+              "      <td>267.05</td>\n",
+              "      <td>425.195</td>\n",
+              "      <td>532.0</td>\n",
+              "      <td>144.804648</td>\n",
+              "    </tr>\n",
+              "    <tr>\n",
+              "      <th>date</th>\n",
+              "      <td>86</td>\n",
+              "      <td>2015-08-16 15:20:55.813953</td>\n",
+              "      <td>2005-01-01 00:00:00</td>\n",
+              "      <td>2010-04-23 18:00:00</td>\n",
+              "      <td>2015-08-16 00:00:00</td>\n",
+              "      <td>2020-12-09 00:00:00</td>\n",
+              "      <td>2026-04-01 00:00:00</td>\n",
+              "      <td>NaN</td>\n",
+              "    </tr>\n",
+              "  </tbody>\n",
+              "</table>\n",
+              "</div>"
+            ],
+            "text/plain": [
+              "                            count                        mean                  min                  25%                  50%                  75%                  max          std\n",
+              "gdp_growth_rate              86.0                       0.051               -0.014              0.03925                0.045               0.0645                0.106     0.024225\n",
+              "gdp_value                    86.0                14774.322326               1377.3             4643.975             10519.35           20037.8375              59836.1  12936.15261\n",
+              "industrial_production_index  86.0                    1.031645                0.954              1.00625              1.03275               1.0495                1.115     0.031024\n",
+              "unemployment_rate            86.0                    0.055151                0.045              0.04825                 0.05              0.06075                0.085     0.010569\n",
+              "inflation_rate               86.0                     0.02186                0.002                0.013                 0.02              0.02675                0.105     0.014526\n",
+              "policy_rate                  86.0                    0.103341                0.055                0.075                0.095              0.13125                 0.18     0.036114\n",
+              "government_spending          86.0                 2612.574302                338.0            1098.5075              2034.75            3560.6575              8932.79  1991.317262\n",
+              "exports_volume               86.0                 4540.862791                811.3             2436.675               3512.3              6029.55              10704.0   2950.67706\n",
+              "imports_volume               86.0                 2989.015116                492.1               1208.1               1933.2             4085.425               8225.0  2262.384609\n",
+              "fdi_inflow                   86.0                     5.19186                  1.2                4.375                  5.4                  6.2                  7.8     1.452966\n",
+              "oil_price_brent              86.0                   75.489186                29.33              58.1725               70.825                97.54                122.5    23.689895\n",
+              "pmi_index                    30.0                        50.3                 39.3               49.575                50.55               51.175                 55.1     2.716235\n",
+              "usd_kzt_rate                 86.0                  280.191977               116.28             146.1125               267.05              425.195                532.0   144.804648\n",
+              "date                           86  2015-08-16 15:20:55.813953  2005-01-01 00:00:00  2010-04-23 18:00:00  2015-08-16 00:00:00  2020-12-09 00:00:00  2026-04-01 00:00:00          NaN"
+            ]
+          },
+          "execution_count": 10,
+          "metadata": {},
+          "output_type": "execute_result"
+        }
+      ],
+      "source": [
+        "df.drop(columns=[\"year\", \"quarter\"]).describe().T.round(3)"
+      ]
+    },
+    {
+      "cell_type": "markdown",
+      "id": "bccd95d7",
+      "metadata": {
+        "id": "bccd95d7"
+      },
+      "source": [
+        "### Выводы по структуре данных\n",
+        "- Набор данных небольшой: **86 кварталов × 13 показателей**. Значит, сложные модели легко переобучатся, и выводы нужно делать осторожно.\n",
+        "- Полных дубликатов строк нет, каждый квартал встречается один раз.\n",
+        "- Но **значение ВВП повторяется до копейки** в разных кварталах (Q4 2021 = Q3 2022, Q4 2023 = Q4 2024). Скорее всего, при сборе данных значение скопировали из соседней ячейки. Это нужно исправить на этапе предобработки.\n",
+        "- **PMI заполнен только с 2019 года**, пропущено ~65% значений. Восстановить 14 лет данных честно не получится, поэтому признак, скорее всего, придётся удалить.\n",
+        "- Признаки сильно различаются по масштабу (безработица ~0.05, ВВП — десятки тысяч млрд), поэтому для KNN и линейных моделей понадобится масштабирование."
+      ]
+    }
+  ],
+  "metadata": {
+    "kernelspec": {
+      "display_name": "Python 3",
+      "language": "python",
+      "name": "python3"
+    },
+    "language_info": {
+      "codemirror_mode": {
+        "name": "ipython",
+        "version": 3
+      },
+      "file_extension": ".py",
+      "mimetype": "text/x-python",
+      "name": "python",
+      "nbconvert_exporter": "python",
+      "pygments_lexer": "ipython3",
+      "version": "3.12.3"
+    },
+    "colab": {
+      "provenance": [],
+      "include_colab_link": true
+    }
+  },
+  "nbformat": 4,
+  "nbformat_minor": 5
+}
