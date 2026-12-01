@@ -1,0 +1,546 @@
+{
+  "cells": [
+    {
+      "cell_type": "markdown",
+      "metadata": {
+        "id": "view-in-github",
+        "colab_type": "text"
+      },
+      "source": [
+        "<a href=\"https://colab.research.google.com/github/hahathon00/ml_project_po24-2_team1/blob/main/%D1%88%D0%B0%D0%B3%20%E2%84%962%20(1)\" target=\"_parent\"><img src=\"https://colab.research.google.com/assets/colab-badge.svg\" alt=\"Open In Colab\"/></a>"
+      ]
+    },
+    {
+      "cell_type": "markdown",
+      "id": "7185378e",
+      "metadata": {
+        "id": "7185378e"
+      },
+      "source": [
+        "# 02 — Предобработка данных\n",
+        "\n",
+        "**Проект:** прогнозирование инфляции в Казахстане по макроэкономическим показателям\n",
+        "**Раздел выполнил:** Рустам (инженер по подготовке данных)\n",
+        "\n",
+        "План: привести типы → обработать пропуски, дубликаты и ошибки → создать целевую переменную и новые признаки → закодировать категориальные признаки → разбить на train/test (80/20, `random_state=42`) → масштабировать → сохранить готовые выборки."
+      ]
+    },
+    {
+      "cell_type": "code",
+      "execution_count": null,
+      "id": "bc4a36c3",
+      "metadata": {
+        "execution": {
+          "iopub.execute_input": "2026-12-01T08:15:12.831124Z",
+          "iopub.status.busy": "2026-12-01T08:15:12.827999Z",
+          "iopub.status.idle": "2026-12-01T08:15:14.197432Z",
+          "shell.execute_reply": "2026-12-01T08:15:14.192156Z"
+        },
+        "id": "bc4a36c3"
+      },
+      "outputs": [],
+      "source": [
+        "import numpy as np\n",
+        "import pandas as pd\n",
+        "import matplotlib.pyplot as plt\n",
+        "import seaborn as sns\n",
+        "import warnings\n",
+        "warnings.filterwarnings(\"ignore\")\n",
+        "\n",
+        "sns.set_theme(style=\"whitegrid\")\n",
+        "plt.rcParams[\"figure.figsize\"] = (10, 5)\n",
+        "pd.set_option(\"display.max_columns\", 30)\n",
+        "pd.set_option(\"display.width\", 200)"
+      ]
+    },
+    {
+      "cell_type": "code",
+      "execution_count": null,
+      "id": "de2760ab",
+      "metadata": {
+        "execution": {
+          "iopub.execute_input": "2026-12-01T08:15:14.199994Z",
+          "iopub.status.busy": "2026-12-01T08:15:14.199038Z",
+          "iopub.status.idle": "2026-12-01T08:15:14.259163Z",
+          "shell.execute_reply": "2026-12-01T08:15:14.258182Z"
+        },
+        "id": "de2760ab",
+        "outputId": "1f54dfde-c4db-4583-eee5-8ae29cc10623"
+      },
+      "outputs": [
+        {
+          "name": "stdout",
+          "output_type": "stream",
+          "text": [
+            "Файл загружен: ../data/macro_kz_raw.csv\n",
+            "(86, 14)\n"
+          ]
+        }
+      ],
+      "source": [
+        "import os, sys\n",
+        "\n",
+        "# ── Откуда брать данные ──────────────────────────────────────────────\n",
+        "GITHUB_USER = \"hahathon00\"             # логин Русланы на GitHub (владелец репозитория)\n",
+        "REPO_NAME   = \"ml-project-24-1-team1\"  # название репозитория\n",
+        "\n",
+        "def load_csv(name):\n",
+        "    \"\"\"Читает CSV из папки data/ репозитория на GitHub.\n",
+        "    Если не получилось — ищет файл локально, а в Colab предлагает загрузить его вручную.\"\"\"\n",
+        "    candidates = [f\"https://raw.githubusercontent.com/{GITHUB_USER}/{REPO_NAME}/main/data/{name}\",\n",
+        "                  f\"../data/{name}\", f\"data/{name}\", name]\n",
+        "    for path in candidates:\n",
+        "        try:\n",
+        "            data = pd.read_csv(path)\n",
+        "            print(\"Файл загружен:\", path if not path.startswith(\"http\") else \"GitHub → data/\" + name)\n",
+        "            return data\n",
+        "        except Exception:\n",
+        "            continue\n",
+        "    if \"google.colab\" in sys.modules:\n",
+        "        from google.colab import files\n",
+        "        print(f\"Файл {name} не найден. Загрузите его с компьютера:\")\n",
+        "        files.upload()\n",
+        "        return pd.read_csv(name)\n",
+        "    raise FileNotFoundError(name)\n",
+        "\n",
+        "raw = load_csv(\"macro_kz_raw.csv\")\n",
+        "print(raw.shape)"
+      ]
+    },
+    {
+      "cell_type": "markdown",
+      "id": "6933aac5",
+      "metadata": {
+        "id": "6933aac5"
+      },
+      "source": [
+        "## 1. Переименование столбцов и приведение типов"
+      ]
+    },
+    {
+      "cell_type": "code",
+      "execution_count": null,
+      "id": "95c23dc4",
+      "metadata": {
+        "execution": {
+          "iopub.execute_input": "2026-12-01T08:15:14.260886Z",
+          "iopub.status.busy": "2026-12-01T08:15:14.260245Z",
+          "iopub.status.idle": "2026-12-01T08:15:14.271601Z",
+          "shell.execute_reply": "2026-12-01T08:15:14.270774Z"
+        },
+        "id": "95c23dc4",
+        "outputId": "1840d43f-6ab0-4b37-8009-a97f7711bd1d"
+      },
+      "outputs": [
+        {
+          "data": {
+            "text/html": [
+              "<div>\n",
+              "<style scoped>\n",
+              "    .dataframe tbody tr th:only-of-type {\n",
+              "        vertical-align: middle;\n",
+              "    }\n",
+              "\n",
+              "    .dataframe tbody tr th {\n",
+              "        vertical-align: top;\n",
+              "    }\n",
+              "\n",
+              "    .dataframe thead th {\n",
+              "        text-align: right;\n",
+              "    }\n",
+              "</style>\n",
+              "<table border=\"1\" class=\"dataframe\">\n",
+              "  <thead>\n",
+              "    <tr style=\"text-align: right;\">\n",
+              "      <th></th>\n",
+              "      <th>Исходное название</th>\n",
+              "      <th>Новое название</th>\n",
+              "    </tr>\n",
+              "  </thead>\n",
+              "  <tbody>\n",
+              "    <tr>\n",
+              "      <th>0</th>\n",
+              "      <td>Дата/квартал</td>\n",
+              "      <td>period</td>\n",
+              "    </tr>\n",
+              "    <tr>\n",
+              "      <th>1</th>\n",
+              "      <td>Темп роста ВВП (%) (gdp_growth_rate)</td>\n",
+              "      <td>gdp_growth_rate</td>\n",
+              "    </tr>\n",
+              "    <tr>\n",
+              "      <th>2</th>\n",
+              "      <td>Объем ВВП (номинальный) (gdp_value) МЛРД</td>\n",
+              "      <td>gdp_value</td>\n",
+              "    </tr>\n",
+              "    <tr>\n",
+              "      <th>3</th>\n",
+              "      <td>Индекс промыш. производства (industrial_produc...</td>\n",
+              "      <td>industrial_production_index</td>\n",
+              "    </tr>\n",
+              "    <tr>\n",
+              "      <th>4</th>\n",
+              "      <td>Уровень безработицы (unemployment_rate)</td>\n",
+              "      <td>unemployment_rate</td>\n",
+              "    </tr>\n",
+              "    <tr>\n",
+              "      <th>5</th>\n",
+              "      <td>Уровень инфляции (ИПЦ) (inflation_rate)</td>\n",
+              "      <td>inflation_rate</td>\n",
+              "    </tr>\n",
+              "    <tr>\n",
+              "      <th>6</th>\n",
+              "      <td>Ключевая ставка ЦБ (policy_rate)</td>\n",
+              "      <td>policy_rate</td>\n",
+              "    </tr>\n",
+              "    <tr>\n",
+              "      <th>7</th>\n",
+              "      <td>Гос. расходы (goverment_spending)</td>\n",
+              "      <td>government_spending</td>\n",
+              "    </tr>\n",
+              "    <tr>\n",
+              "      <th>8</th>\n",
+              "      <td>Объем экспорта (exports_volume) МЛРД</td>\n",
+              "      <td>exports_volume</td>\n",
+              "    </tr>\n",
+              "    <tr>\n",
+              "      <th>9</th>\n",
+              "      <td>Объем импорта (imports_volume) МЛРД</td>\n",
+              "      <td>imports_volume</td>\n",
+              "    </tr>\n",
+              "    <tr>\n",
+              "      <th>10</th>\n",
+              "      <td>Приток прямых иностран. инвестиций (fdi_inflow...</td>\n",
+              "      <td>fdi_inflow</td>\n",
+              "    </tr>\n",
+              "    <tr>\n",
+              "      <th>11</th>\n",
+              "      <td>Цена нефти Brent (oil_price_brent) $/б</td>\n",
+              "      <td>oil_price_brent</td>\n",
+              "    </tr>\n",
+              "    <tr>\n",
+              "      <th>12</th>\n",
+              "      <td>Индекс деловой активности (PMI) pmi_index</td>\n",
+              "      <td>pmi_index</td>\n",
+              "    </tr>\n",
+              "    <tr>\n",
+              "      <th>13</th>\n",
+              "      <td>Курс доллара (usd_kzt_rate)</td>\n",
+              "      <td>usd_kzt_rate</td>\n",
+              "    </tr>\n",
+              "  </tbody>\n",
+              "</table>\n",
+              "</div>"
+            ],
+            "text/plain": [
+              "                                    Исходное название               Новое название\n",
+              "0                                        Дата/квартал                       period\n",
+              "1                Темп роста ВВП (%) (gdp_growth_rate)              gdp_growth_rate\n",
+              "2            Объем ВВП (номинальный) (gdp_value) МЛРД                    gdp_value\n",
+              "3   Индекс промыш. производства (industrial_produc...  industrial_production_index\n",
+              "4             Уровень безработицы (unemployment_rate)            unemployment_rate\n",
+              "5             Уровень инфляции (ИПЦ) (inflation_rate)               inflation_rate\n",
+              "6                    Ключевая ставка ЦБ (policy_rate)                  policy_rate\n",
+              "7                   Гос. расходы (goverment_spending)          government_spending\n",
+              "8                Объем экспорта (exports_volume) МЛРД               exports_volume\n",
+              "9                 Объем импорта (imports_volume) МЛРД               imports_volume\n",
+              "10  Приток прямых иностран. инвестиций (fdi_inflow...                   fdi_inflow\n",
+              "11             Цена нефти Brent (oil_price_brent) $/б              oil_price_brent\n",
+              "12          Индекс деловой активности (PMI) pmi_index                    pmi_index\n",
+              "13                        Курс доллара (usd_kzt_rate)                 usd_kzt_rate"
+            ]
+          },
+          "execution_count": 3,
+          "metadata": {},
+          "output_type": "execute_result"
+        }
+      ],
+      "source": [
+        "# Короткие латинские названия столбцов (в исходной таблице они длинные и на русском)\n",
+        "NEW_NAMES = [\"period\", \"gdp_growth_rate\", \"gdp_value\", \"industrial_production_index\",\n",
+        "             \"unemployment_rate\", \"inflation_rate\", \"policy_rate\", \"government_spending\",\n",
+        "             \"exports_volume\", \"imports_volume\", \"fdi_inflow\", \"oil_price_brent\",\n",
+        "             \"pmi_index\", \"usd_kzt_rate\"]\n",
+        "df = raw.copy()\n",
+        "df.columns = NEW_NAMES\n",
+        "pd.DataFrame({\"Исходное название\": raw.columns, \"Новое название\": NEW_NAMES})"
+      ]
+    },
+    {
+      "cell_type": "markdown",
+      "id": "3f2e0aeb",
+      "metadata": {
+        "id": "3f2e0aeb"
+      },
+      "source": [
+        "Обнаруженные проблемы с типами:\n",
+        "- `policy_rate` — текст «8.00%» → переводим в долю (0.08), чтобы единицы совпадали с инфляцией и безработицей;\n",
+        "- `pmi_index` — текст «Н/Д» → `NaN`, чтобы pandas видел это как пропуск;\n",
+        "- `period` — текст «Q1 2005» → отдельные числовые признаки `year` и `quarter`, плюс дата для графиков."
+      ]
+    },
+    {
+      "cell_type": "code",
+      "execution_count": null,
+      "id": "1dca3bfa",
+      "metadata": {
+        "execution": {
+          "iopub.execute_input": "2026-12-01T08:15:14.272998Z",
+          "iopub.status.busy": "2026-12-01T08:15:14.272783Z",
+          "iopub.status.idle": "2026-12-01T08:15:14.284682Z",
+          "shell.execute_reply": "2026-12-01T08:15:14.283499Z"
+        },
+        "id": "1dca3bfa",
+        "outputId": "aec47e84-9408-4d7b-b025-8e24cd3b9422"
+      },
+      "outputs": [
+        {
+          "data": {
+            "text/plain": [
+              "period                                    str\n",
+              "gdp_growth_rate                       float64\n",
+              "gdp_value                             float64\n",
+              "industrial_production_index           float64\n",
+              "unemployment_rate                     float64\n",
+              "inflation_rate                        float64\n",
+              "policy_rate                           float64\n",
+              "government_spending                   float64\n",
+              "exports_volume                        float64\n",
+              "imports_volume                        float64\n",
+              "fdi_inflow                            float64\n",
+              "oil_price_brent                       float64\n",
+              "pmi_index                             float64\n",
+              "usd_kzt_rate                          float64\n",
+              "quarter                                 int64\n",
+              "year                                    int64\n",
+              "date                           datetime64[us]\n",
+              "dtype: object"
+            ]
+          },
+          "execution_count": 4,
+          "metadata": {},
+          "output_type": "execute_result"
+        }
+      ],
+      "source": [
+        "# policy_rate хранится как текст \"8.00%\" → переводим в долю (0.08)\n",
+        "df[\"policy_rate\"] = df[\"policy_rate\"].str.rstrip(\"%\").astype(float) / 100\n",
+        "# pmi_index содержит текст \"Н/Д\" → превращаем в пропуск (NaN)\n",
+        "df[\"pmi_index\"] = pd.to_numeric(df[\"pmi_index\"], errors=\"coerce\")\n",
+        "# Из \"Q1 2005\" достаём год и номер квартала\n",
+        "df[\"quarter\"] = df[\"period\"].str[1].astype(int)\n",
+        "df[\"year\"] = df[\"period\"].str[-4:].astype(int)\n",
+        "df[\"date\"] = pd.to_datetime(df[\"year\"].astype(str) + \"-\" + (df[\"quarter\"] * 3 - 2).astype(str) + \"-01\")\n",
+        "df.dtypes"
+      ]
+    },
+    {
+      "cell_type": "markdown",
+      "id": "829c6d99",
+      "metadata": {
+        "id": "829c6d99"
+      },
+      "source": [
+        "## 2. Проверка пропусков и дубликатов"
+      ]
+    },
+    {
+      "cell_type": "code",
+      "execution_count": null,
+      "id": "92ba6c8e",
+      "metadata": {
+        "execution": {
+          "iopub.execute_input": "2026-12-01T08:15:14.286049Z",
+          "iopub.status.busy": "2026-12-01T08:15:14.285904Z",
+          "iopub.status.idle": "2026-12-01T08:15:14.294841Z",
+          "shell.execute_reply": "2026-12-01T08:15:14.294090Z"
+        },
+        "id": "92ba6c8e",
+        "outputId": "e840803c-8215-47cc-8b57-13dcde5876ab"
+      },
+      "outputs": [
+        {
+          "data": {
+            "text/html": [
+              "<div>\n",
+              "<style scoped>\n",
+              "    .dataframe tbody tr th:only-of-type {\n",
+              "        vertical-align: middle;\n",
+              "    }\n",
+              "\n",
+              "    .dataframe tbody tr th {\n",
+              "        vertical-align: top;\n",
+              "    }\n",
+              "\n",
+              "    .dataframe thead th {\n",
+              "        text-align: right;\n",
+              "    }\n",
+              "</style>\n",
+              "<table border=\"1\" class=\"dataframe\">\n",
+              "  <thead>\n",
+              "    <tr style=\"text-align: right;\">\n",
+              "      <th></th>\n",
+              "      <th>Пропусков</th>\n",
+              "      <th>Доля, %</th>\n",
+              "    </tr>\n",
+              "  </thead>\n",
+              "  <tbody>\n",
+              "    <tr>\n",
+              "      <th>pmi_index</th>\n",
+              "      <td>56</td>\n",
+              "      <td>65.1</td>\n",
+              "    </tr>\n",
+              "  </tbody>\n",
+              "</table>\n",
+              "</div>"
+            ],
+            "text/plain": [
+              "           Пропусков  Доля, %\n",
+              "pmi_index         56     65.1"
+            ]
+          },
+          "execution_count": 5,
+          "metadata": {},
+          "output_type": "execute_result"
+        }
+      ],
+      "source": [
+        "missing = pd.DataFrame({\"Пропусков\": df.isna().sum(), \"Доля, %\": (df.isna().mean() * 100).round(1)})\n",
+        "missing[missing[\"Пропусков\"] > 0]"
+      ]
+    },
+    {
+      "cell_type": "code",
+      "execution_count": null,
+      "id": "bed84ab0",
+      "metadata": {
+        "execution": {
+          "iopub.execute_input": "2026-12-01T08:15:14.296757Z",
+          "iopub.status.busy": "2026-12-01T08:15:14.295968Z",
+          "iopub.status.idle": "2026-12-01T08:15:14.307594Z",
+          "shell.execute_reply": "2026-12-01T08:15:14.306776Z"
+        },
+        "id": "bed84ab0",
+        "outputId": "dcdb00e3-e1b6-401d-ad4b-ee0fece037eb"
+      },
+      "outputs": [
+        {
+          "name": "stdout",
+          "output_type": "stream",
+          "text": [
+            "Полных дубликатов строк: 0\n",
+            "Повторов кварталов: 0\n",
+            "\n",
+            "Повторяющиеся значения ВВП (подозрение на копирование):\n"
+          ]
+        },
+        {
+          "data": {
+            "text/html": [
+              "<div>\n",
+              "<style scoped>\n",
+              "    .dataframe tbody tr th:only-of-type {\n",
+              "        vertical-align: middle;\n",
+              "    }\n",
+              "\n",
+              "    .dataframe tbody tr th {\n",
+              "        vertical-align: top;\n",
+              "    }\n",
+              "\n",
+              "    .dataframe thead th {\n",
+              "        text-align: right;\n",
+              "    }\n",
+              "</style>\n",
+              "<table border=\"1\" class=\"dataframe\">\n",
+              "  <thead>\n",
+              "    <tr style=\"text-align: right;\">\n",
+              "      <th></th>\n",
+              "      <th>period</th>\n",
+              "      <th>gdp_value</th>\n",
+              "    </tr>\n",
+              "  </thead>\n",
+              "  <tbody>\n",
+              "    <tr>\n",
+              "      <th>67</th>\n",
+              "      <td>Q4 2021</td>\n",
+              "      <td>38278.22</td>\n",
+              "    </tr>\n",
+              "    <tr>\n",
+              "      <th>70</th>\n",
+              "      <td>Q3 2022</td>\n",
+              "      <td>38278.22</td>\n",
+              "    </tr>\n",
+              "    <tr>\n",
+              "      <th>75</th>\n",
+              "      <td>Q4 2023</td>\n",
+              "      <td>54681.77</td>\n",
+              "    </tr>\n",
+              "    <tr>\n",
+              "      <th>79</th>\n",
+              "      <td>Q4 2024</td>\n",
+              "      <td>54681.77</td>\n",
+              "    </tr>\n",
+              "  </tbody>\n",
+              "</table>\n",
+              "</div>"
+            ],
+            "text/plain": [
+              "     period  gdp_value\n",
+              "67  Q4 2021   38278.22\n",
+              "70  Q3 2022   38278.22\n",
+              "75  Q4 2023   54681.77\n",
+              "79  Q4 2024   54681.77"
+            ]
+          },
+          "execution_count": 6,
+          "metadata": {},
+          "output_type": "execute_result"
+        }
+      ],
+      "source": [
+        "print(\"Полных дубликатов строк:\", df.duplicated().sum())\n",
+        "print(\"Повторов кварталов:\", df[\"period\"].duplicated().sum())\n",
+        "print(\"\\nПовторяющиеся значения ВВП (подозрение на копирование):\")\n",
+        "df[df[\"gdp_value\"].duplicated(keep=False)][[\"period\", \"gdp_value\"]]"
+      ]
+    },
+    {
+      "cell_type": "markdown",
+      "id": "14046369",
+      "metadata": {
+        "id": "14046369"
+      },
+      "source": [
+        "**Итоги проверки:**\n",
+        "- Полных дубликатов строк нет, каждый квартал уникален, удалять строки не нужно.\n",
+        "- Пропуски есть только в `pmi_index`: 56 из 86 значений (65%).\n",
+        "- В `gdp_value` два значения повторяются в разных кварталах «до копейки». Это дубликаты значений, то есть ошибки ввода. Их обработаем вместе с другими аномалиями."
+      ]
+    }
+  ],
+  "metadata": {
+    "kernelspec": {
+      "display_name": "Python 3",
+      "language": "python",
+      "name": "python3"
+    },
+    "language_info": {
+      "codemirror_mode": {
+        "name": "ipython",
+        "version": 3
+      },
+      "file_extension": ".py",
+      "mimetype": "text/x-python",
+      "name": "python",
+      "nbconvert_exporter": "python",
+      "pygments_lexer": "ipython3",
+      "version": "3.12.3"
+    },
+    "colab": {
+      "provenance": [],
+      "include_colab_link": true
+    }
+  },
+  "nbformat": 4,
+  "nbformat_minor": 5
+}
